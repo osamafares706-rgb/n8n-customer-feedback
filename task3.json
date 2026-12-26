@@ -1,0 +1,470 @@
+{
+  "name": "task3",
+  "nodes": [
+    {
+      "parameters": {
+        "formTitle": "feedback",
+        "formDescription": "hello",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "name"
+            },
+            {
+              "fieldLabel": "email",
+              "fieldType": "email"
+            },
+            {
+              "fieldLabel": "feedback",
+              "fieldType": "textarea"
+            },
+            {
+              "fieldLabel": "phone",
+              "fieldType": "number"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.6,
+      "position": [
+        0,
+        192
+      ],
+      "id": "d73bc7c1-298e-40e6-b2be-36fcdf1f2edb",
+      "name": "On form submission",
+      "webhookId": "93699e05-3db5-4935-89cf-5d5b4077215a"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Classify the customer feedback below and return ONLY valid JSON with no markdown or extra text.\nKeys: \"feedback\", \"status\", \"priority\", \"action\".\n- \"feedback\": exact user feedback text\n- \"status\": \"negative\" or \"positive\"\n- \"priority\": \"high\", \"neutral\", or \"low\"\n- \"action\": short next step (\"No action required.\" if positive)\n\nFeedback: {{ $('On form submission').first().json.feedback }}",
+        "batching": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        224,
+        64
+      ],
+      "id": "9401ecb9-7daf-4c70-998f-a67cdecf4bf7",
+      "name": "Basic LLM Chain"
+    },
+    {
+      "parameters": {
+        "model": "openai/gpt-oss-120b",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGroq",
+      "typeVersion": 1,
+      "position": [
+        304,
+        304
+      ],
+      "id": "f2b63548-3bcb-450a-8d0b-c10158014e5e",
+      "name": "Groq Chat Model",
+      "credentials": {
+        "groqApi": {
+          "id": "IOAszps7jB2KOpuI",
+          "name": "Groq account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineByPosition",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.3,
+      "position": [
+        800,
+        192
+      ],
+      "id": "0c0afc82-c811-478a-979c-a4fbd0e5a726",
+      "name": "Merge"
+    },
+    {
+      "parameters": {
+        "jsCode": "// 1. بيانات الفورم الأصلية (المرجع الأساسي)\nconst formData = $('On form submission').first()?.json ?? {};\n\nconst formName = String(formData.name ?? formData.Name ?? '').trim();\nconst formEmail = String(formData.email ?? formData.Email ?? '').trim();\nconst formPhone = formData.phone ?? formData.Phone ?? '';\nconst formFeedback = String(formData.feedback ?? formData.Feedback ?? '').trim();\n\n// 2. مخرجات Basic LLM Chain\nconst llmData = $('Basic LLM Chain').first()?.json ?? $input.first()?.json ?? {};\nconst rawOutput = llmData.text ?? llmData.output ?? llmData.response ?? '';\n\nlet parsedObj = {};\n\nif (typeof rawOutput === 'object' && rawOutput !== null) {\n  parsedObj = Array.isArray(rawOutput) ? (rawOutput[0] ?? {}) : rawOutput;\n} else {\n  const cleaned = String(rawOutput)\n    .replace(/```json\\s*/gi, '')\n    .replace(/```/g, '')\n    .trim();\n\n  if (cleaned) {\n    try {\n      const parsed = JSON.parse(cleaned);\n      parsedObj = Array.isArray(parsed) ? (parsed[0] ?? {}) : (parsed ?? {});\n    } catch (err) {\n      throw new Error(`Invalid JSON from LLM: ${err.message} | Raw: ${cleaned}`);\n    }\n  }\n}\n\n// 3. تنظيف وتوحيد الحقول المطلوبة في التاسك\nconst rawStatus = String(parsedObj.status ?? '').toLowerCase().trim();\nconst status = rawStatus === 'negative' ? 'negative' : 'positive';\n\nconst rawPriority = String(parsedObj.priority ?? '').toLowerCase().trim();\nconst priority = ['high', 'neutral', 'low'].includes(rawPriority)\n  ? rawPriority\n  : (status === 'negative' ? 'high' : 'low');\n\nconst action = String(\n  parsedObj.action ??\n  (status === 'positive'\n    ? 'No action required.'\n    : 'Follow up with the customer and investigate the reported issue.')\n).trim();\n\n// دايماً نعتمد feedback الأصلي من الفورم لو الـ AI سابه فاضي أو مختلف\nconst aiFeedback = String(parsedObj.feedback ?? '').trim();\nconst feedback = formFeedback || aiFeedback;\n\nreturn [\n  {\n    json: {\n      name: formName,\n      email: formEmail,\n      phone: formPhone,\n      feedback,\n      action,\n      status,\n      priority,\n      submittedAt: formData.submittedAt ?? new Date().toISOString(),\n    },\n  },\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        576,
+        64
+      ],
+      "id": "da1fae3b-961b-428d-8523-959ca2c96b14",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1siAi5iaZTfcVVIRlxjVhEUKRNDovwg37fVaTv0xkGnw",
+          "mode": "list",
+          "cachedResultName": "task3",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1siAi5iaZTfcVVIRlxjVhEUKRNDovwg37fVaTv0xkGnw/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "الورقة1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1siAi5iaZTfcVVIRlxjVhEUKRNDovwg37fVaTv0xkGnw/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "name": "={{ $json.name }}",
+            "email": "={{ $json.email }}",
+            "feedback": "={{ $json.feedback }}",
+            "phone": "={{ $json.phone }}",
+            "action": "={{ $json.action }}",
+            "priority": "={{ $json.priority }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "name",
+              "displayName": "name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "email",
+              "displayName": "email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "feedback",
+              "displayName": "feedback",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "phone",
+              "displayName": "phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "priority",
+              "displayName": "priority",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1024,
+        192
+      ],
+      "id": "9e2891b3-08ca-49a2-a640-075f73421ae5",
+      "name": "Append row in sheet",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "WFTuAEws5Z7G43PO",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "dc8ea2fa-ebed-46df-9927-26b2437440e1",
+              "leftValue": "={{ $('Merge').item.json.status }}",
+              "rightValue": "positive",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1248,
+        192
+      ],
+      "id": "425b660c-ee87-49f0-8d60-220f20354bd4",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Merge').item.json.email }}",
+        "subject": "=welcome",
+        "message": "=<div style=\"font-family: Arial, sans-serif; max-width: 600px; margin: auto; padding: 24px; border: 1px solid #e5e7eb; border-radius: 8px;\">\n  <h2 style=\"color: #16a34a; margin-top: 0;\">Thank you, {{ $('Merge').item.json.name }}!</h2>\n  <p>We truly appreciate your positive feedback:</p>\n  <blockquote style=\"background: #f0fdf4; border-left: 4px solid #16a34a; padding: 12px 16px; margin: 16px 0;\">\n    {{ $('Merge').item.json.feedback }}\n  </blockquote>\n  <p>We look forward to serving you again soon.</p>\n</div>",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1472,
+        0
+      ],
+      "id": "6878f3b7-dddb-44a2-8b4e-df34180be7ec",
+      "name": "Send a message",
+      "webhookId": "6247b6ec-c62a-4757-a16b-da90a4350d1a",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "emOJ92dbbNqm5ry5",
+          "name": "Gmail account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Merge').item.json.email }}",
+        "subject": "=sorry",
+        "message": "=<img src=\"https://via.placeholder.com/160x48?text=Company+Logo\" alt=\"Company Logo\" style=\"display:block;margin-bottom:16px;max-width:160px;height:auto;\" />\n<div style=\"font-family: Arial, sans-serif; max-width: 600px; margin: auto; padding: 24px; border: 1px solid #e5e7eb; border-radius: 8px;\">\n  <h2 style=\"color: #dc2626; margin-top: 0;\">We sincerely apologize, {{ $('Merge').item.json.name }}</h2>\n  <p>Thank you for bringing this issue to our attention:</p>\n  <blockquote style=\"background: #fef2f2; border-left: 4px solid #dc2626; padding: 12px 16px; margin: 16px 0;\">\n    {{ $('Merge').item.json.feedback }}\n  </blockquote>\n  <p>Our support team has logged your case and is actively reviewing it. Next step: {{ $('Merge').item.json.action }}</p>\n</div>",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1472,
+        192
+      ],
+      "id": "4e5b2705-ad12-4221-8ee0-54fe7fd8f2fe",
+      "name": "Send a message1",
+      "webhookId": "73d3573c-0c7b-4b93-9108-af3593a79c4c",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "B5AOIghageieQl04",
+          "name": "Gmail account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1siAi5iaZTfcVVIRlxjVhEUKRNDovwg37fVaTv0xkGnw",
+          "mode": "list",
+          "cachedResultName": "task3",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1siAi5iaZTfcVVIRlxjVhEUKRNDovwg37fVaTv0xkGnw/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 687516632,
+          "mode": "list",
+          "cachedResultName": "الورقة2",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1siAi5iaZTfcVVIRlxjVhEUKRNDovwg37fVaTv0xkGnw/edit#gid=687516632"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "name": "={{ $json.name }}",
+            "phone": "={{ $('Merge').item.json.phone }}",
+            "action": "={{ $('Merge').item.json.action }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "name",
+              "displayName": "name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "phone",
+              "displayName": "phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1472,
+        384
+      ],
+      "id": "6c656a1a-c2a8-4619-b95c-9907bd7901ae",
+      "name": "Append row in sheet1",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "WFTuAEws5Z7G43PO",
+          "name": "Google Sheets account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "On form submission": {
+      "main": [
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Basic LLM Chain": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Groq Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Merge": {
+      "main": [
+        [
+          {
+            "node": "Append row in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append row in sheet": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Send a message",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send a message1",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Append row in sheet1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "965571fa-1e21-4468-b79b-8821f37d0cd4",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "46a08cc2d8bca2efd788e90b0b11e2377d6c28b5575d6a74a8605fb6d1b29cff"
+  },
+  "nodeGroups": [],
+  "id": "LUvkchAJyM1q1NP5",
+  "tags": []
+}
